@@ -49,4 +49,8 @@ public class TransportPlanApplyDTO {
 
     @NotNull(message = "押运员ID不能为空")
     private Long escortId;
+
+    private String vehicleType;
+
+    private Integer cargoHazardLevel;
 }

@@ -1,6 +1,5 @@
 package com.hazard.chemical.permit.dto;
 
-import com.hazard.chemical.entity.ApprovalRecord;
 import com.hazard.chemical.entity.LicensePermit;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,6 +18,8 @@ public class LicensePermitVO {
     private Long id;
 
     private Long enterpriseId;
+
+    private String enterpriseName;
 
     private String applyNo;
 
@@ -52,5 +53,5 @@ public class LicensePermitVO {
 
     private LocalDateTime updateTime;
 
-    private List<ApprovalRecord> approvalRecords;
+    private List<ApprovalRecordVO> approvalRecords;
 }

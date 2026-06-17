@@ -2,10 +2,12 @@ package com.hazard.chemical.permit.controller;
 
 import com.hazard.chemical.common.Result;
 import com.hazard.chemical.entity.ApprovalRecord;
-import com.hazard.chemical.entity.LicensePermit;
+import com.hazard.chemical.permit.dto.ApprovalRecordVO;
+import com.hazard.chemical.permit.dto.DepartmentTodoVO;
 import com.hazard.chemical.permit.dto.LicenseApplyDTO;
 import com.hazard.chemical.permit.dto.LicenseApprovalDTO;
 import com.hazard.chemical.permit.dto.LicensePermitVO;
+import com.hazard.chemical.permit.dto.UrgeRecordVO;
 import com.hazard.chemical.permit.service.LicensePermitService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -31,12 +33,12 @@ public class LicensePermitController {
     }
 
     @GetMapping("/enterprise/{enterpriseId}")
-    public Result<List<LicensePermit>> listByEnterprise(@PathVariable Long enterpriseId) {
+    public Result<List<LicensePermitVO>> listByEnterprise(@PathVariable Long enterpriseId) {
         return Result.success(licensePermitService.listByEnterprise(enterpriseId));
     }
 
     @GetMapping("/status/{status}")
-    public Result<List<LicensePermit>> listByStatus(@PathVariable LicensePermit.PermitStatus status) {
+    public Result<List<LicensePermitVO>> listByStatus(@PathVariable com.hazard.chemical.entity.LicensePermit.PermitStatus status) {
         return Result.success(licensePermitService.listByStatus(status));
     }
 
@@ -49,5 +51,25 @@ public class LicensePermitController {
     public Result<Void> urgeApproval(@RequestParam Long permitId, @RequestParam ApprovalRecord.Department department) {
         licensePermitService.urgeApproval(permitId, department);
         return Result.success();
+    }
+
+    @GetMapping("/todo/{department}")
+    public Result<List<ApprovalRecordVO>> listTodoByDepartment(@PathVariable ApprovalRecord.Department department) {
+        return Result.success(licensePermitService.listTodoByDepartment(department));
+    }
+
+    @GetMapping("/todo/{department}/stats")
+    public Result<DepartmentTodoVO> getDepartmentTodoStats(@PathVariable ApprovalRecord.Department department) {
+        return Result.success(licensePermitService.getDepartmentTodoStats(department));
+    }
+
+    @GetMapping("/urged/{department}")
+    public Result<List<UrgeRecordVO>> listUrgedRecords(@PathVariable ApprovalRecord.Department department) {
+        return Result.success(licensePermitService.listUrgedRecords(department));
+    }
+
+    @GetMapping("/permit-no/{permitNo}")
+    public Result<LicensePermitVO> getPermitDetailByNo(@PathVariable String permitNo) {
+        return Result.success(licensePermitService.getPermitDetailByNo(permitNo));
     }
 }

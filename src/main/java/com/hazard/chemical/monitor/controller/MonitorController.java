@@ -3,6 +3,8 @@ package com.hazard.chemical.monitor.controller;
 import com.hazard.chemical.common.Result;
 import com.hazard.chemical.entity.Alarm;
 import com.hazard.chemical.monitor.dto.AlarmProcessDTO;
+import com.hazard.chemical.monitor.dto.AlarmProgressDTO;
+import com.hazard.chemical.monitor.dto.AlarmStartProcessDTO;
 import com.hazard.chemical.monitor.dto.AlarmVO;
 import com.hazard.chemical.monitor.dto.VehicleMonitorDTO;
 import com.hazard.chemical.monitor.dto.VehicleMonitorVO;
@@ -58,5 +60,20 @@ public class MonitorController {
     @PostMapping("/alarm/upgrade/{alarmId}")
     public Result<AlarmVO> upgradeAlarm(@PathVariable Long alarmId) {
         return Result.success(monitorService.upgradeAlarm(alarmId));
+    }
+
+    @PostMapping("/alarm/start-process")
+    public Result<AlarmVO> startProcessAlarm(@Valid @RequestBody AlarmStartProcessDTO dto) {
+        return Result.success(monitorService.startProcessAlarm(dto.getAlarmId(), dto.getPersonId(), dto.getPersonName()));
+    }
+
+    @PostMapping("/alarm/progress")
+    public Result<AlarmVO> progressAlarm(@Valid @RequestBody AlarmProgressDTO dto) {
+        return Result.success(monitorService.progressAlarm(dto.getAlarmId(), dto.getProgress(), dto.getLog()));
+    }
+
+    @GetMapping("/alarm/{id}/progress")
+    public Result<AlarmVO> getAlarmProgress(@PathVariable Long id) {
+        return Result.success(monitorService.getAlarmProgress(id));
     }
 }

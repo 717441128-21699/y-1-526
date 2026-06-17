@@ -26,7 +26,7 @@ public class DailyReportExcelVO {
     @ExcelProperty("合规率(%)")
     private Double complianceRate;
 
-    @ExcelProperty("许可审批数")
+    @ExcelProperty("生产许可数")
     private Integer productionPermits;
 
     @ExcelProperty("运输计划数")
@@ -40,6 +40,15 @@ public class DailyReportExcelVO {
 
     @ExcelProperty("处置完成数")
     private Integer disposals;
+
+    @ExcelProperty("红色告警数")
+    private Integer alarmLevelRed;
+
+    @ExcelProperty("橙色告警数")
+    private Integer alarmLevelOrange;
+
+    @ExcelProperty("黄色告警数")
+    private Integer alarmLevelYellow;
 
     @ExcelProperty("创建时间")
     private LocalDateTime createTime;

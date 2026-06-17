@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,10 +37,31 @@ public class MonitorServiceImpl implements MonitorService {
     private final TransportWaybillRepository transportWaybillRepository;
     private final TransportPlanRepository transportPlanRepository;
 
-    private static final double TRAFFIC_POLICE_LAT = 31.23;
-    private static final double TRAFFIC_POLICE_LON = 121.47;
-    private static final double EMERGENCY_TEAM_LAT = 31.22;
-    private static final double EMERGENCY_TEAM_LON = 121.50;
+    private static final double AVERAGE_SPEED_KMH = 40.0;
+
+    private static final List<TeamPoint> TRAFFIC_POLICE_TEAMS = Arrays.asList(
+            new TeamPoint("交警一大队", 31.23, 121.47),
+            new TeamPoint("交警二大队", 31.25, 121.45),
+            new TeamPoint("交警三大队", 31.21, 121.50)
+    );
+
+    private static final List<TeamPoint> EMERGENCY_TEAMS = Arrays.asList(
+            new TeamPoint("应急救援一中队", 31.22, 121.50),
+            new TeamPoint("应急救援二中队", 31.24, 121.48),
+            new TeamPoint("应急救援三中队", 31.20, 121.52)
+    );
+
+    private static class TeamPoint {
+        String name;
+        double lat;
+        double lon;
+
+        TeamPoint(String name, double lat, double lon) {
+            this.name = name;
+            this.lat = lat;
+            this.lon = lon;
+        }
+    }
 
     @Override
     @Transactional
@@ -118,6 +140,7 @@ public class MonitorServiceImpl implements MonitorService {
                     .status(AlarmStatus.PENDING)
                     .assignedDept(AssignedDept.TRAFFIC_POLICE)
                     .upgradeCount(0)
+                    .processProgress(0)
                     .build();
         }
         return null;
@@ -150,6 +173,7 @@ public class MonitorServiceImpl implements MonitorService {
                     .status(AlarmStatus.PENDING)
                     .assignedDept(AssignedDept.EMERGENCY_TEAM)
                     .upgradeCount(0)
+                    .processProgress(0)
                     .build();
         }
         return null;
@@ -182,6 +206,7 @@ public class MonitorServiceImpl implements MonitorService {
                     .status(AlarmStatus.PENDING)
                     .assignedDept(AssignedDept.EMERGENCY_TEAM)
                     .upgradeCount(0)
+                    .processProgress(0)
                     .build();
         }
         return null;
@@ -222,14 +247,32 @@ public class MonitorServiceImpl implements MonitorService {
     }
 
     private void assignNearestTeam(Alarm alarm, double lat, double lon) {
+        List<TeamPoint> teams;
         if (alarm.getAlarmType() == AlarmType.ROUTE_DEVIATION) {
             alarm.setAssignedDept(AssignedDept.TRAFFIC_POLICE);
-            double dist = haversineDistance(lat, lon, TRAFFIC_POLICE_LAT, TRAFFIC_POLICE_LON);
-            alarm.setDescription(alarm.getDescription() + String.format("，最近交警距离%.2f米", dist));
+            teams = TRAFFIC_POLICE_TEAMS;
         } else {
             alarm.setAssignedDept(AssignedDept.EMERGENCY_TEAM);
-            double dist = haversineDistance(lat, lon, EMERGENCY_TEAM_LAT, EMERGENCY_TEAM_LON);
-            alarm.setDescription(alarm.getDescription() + String.format("，最近应急队伍距离%.2f米", dist));
+            teams = EMERGENCY_TEAMS;
+        }
+
+        TeamPoint nearestTeam = null;
+        double minDistance = Double.MAX_VALUE;
+
+        for (TeamPoint team : teams) {
+            double dist = haversineDistance(lat, lon, team.lat, team.lon);
+            if (dist < minDistance) {
+                minDistance = dist;
+                nearestTeam = team;
+            }
+        }
+
+        if (nearestTeam != null) {
+            alarm.setAssignedTeamName(nearestTeam.name);
+            double distanceKm = minDistance / 1000.0;
+            double timeHours = distanceKm / AVERAGE_SPEED_KMH;
+            long timeMinutes = (long) Math.ceil(timeHours * 60);
+            alarm.setEstimatedArrivalTime(LocalDateTime.now().plusMinutes(timeMinutes));
         }
     }
 
@@ -281,11 +324,13 @@ public class MonitorServiceImpl implements MonitorService {
         alarm.setStatus(AlarmStatus.PROCESSING);
         alarm.setAssignedPersonId(dto.getAssignedPersonId());
         alarm.setAssignedPersonName(dto.getAssignedPersonName());
+        alarm.setProcessProgress(10);
         alarmRepository.save(alarm);
 
         alarm.setProcessResult(dto.getProcessResult());
         alarm.setProcessTime(LocalDateTime.now());
         alarm.setStatus(AlarmStatus.RESOLVED);
+        alarm.setProcessProgress(100);
         alarm = alarmRepository.save(alarm);
 
         return buildAlarmVO(alarm);
@@ -328,6 +373,109 @@ public class MonitorServiceImpl implements MonitorService {
         return buildAlarmVO(alarm);
     }
 
+    @Override
+    @Transactional
+    public AlarmVO startProcessAlarm(Long alarmId, Long personId, String personName) {
+        Alarm alarm = alarmRepository.findById(alarmId)
+                .orElseThrow(() -> new BusinessException("告警不存在"));
+
+        if (alarm.getStatus() != AlarmStatus.PENDING) {
+            throw new BusinessException("当前告警状态不允许开始处理");
+        }
+
+        alarm.setStatus(AlarmStatus.PROCESSING);
+        alarm.setAssignedPersonId(personId);
+        alarm.setAssignedPersonName(personName);
+        alarm.setProcessProgress(10);
+
+        String logEntry = String.format("[%s] %s 开始处理告警", LocalDateTime.now(), personName);
+        appendProcessLog(alarm, logEntry);
+
+        alarm = alarmRepository.save(alarm);
+        return buildAlarmVO(alarm);
+    }
+
+    @Override
+    @Transactional
+    public AlarmVO progressAlarm(Long alarmId, Integer progress, String log) {
+        Alarm alarm = alarmRepository.findById(alarmId)
+                .orElseThrow(() -> new BusinessException("告警不存在"));
+
+        if (alarm.getStatus() != AlarmStatus.PROCESSING) {
+            throw new BusinessException("当前告警状态不允许更新进度");
+        }
+
+        if (progress != null) {
+            if (progress < 0) {
+                progress = 0;
+            } else if (progress > 100) {
+                progress = 100;
+            }
+            alarm.setProcessProgress(progress);
+
+            if (progress >= 100) {
+                alarm.setStatus(AlarmStatus.RESOLVED);
+                alarm.setProcessTime(LocalDateTime.now());
+                alarm.setProcessResult(log != null ? log : "处置完成");
+            }
+        }
+
+        if (log != null && !log.isEmpty()) {
+            String logEntry = String.format("[%s] %s", LocalDateTime.now(), log);
+            appendProcessLog(alarm, logEntry);
+        }
+
+        alarm = alarmRepository.save(alarm);
+        return buildAlarmVO(alarm);
+    }
+
+    @Override
+    public AlarmVO getAlarmProgress(Long alarmId) {
+        Alarm alarm = alarmRepository.findById(alarmId)
+                .orElseThrow(() -> new BusinessException("告警不存在"));
+        return buildAlarmVO(alarm);
+    }
+
+    private void appendProcessLog(Alarm alarm, String logEntry) {
+        String currentDescription = alarm.getDescription();
+        if (currentDescription == null || currentDescription.isEmpty()) {
+            alarm.setDescription(logEntry);
+        } else {
+            alarm.setDescription(currentDescription + "|||" + logEntry);
+        }
+    }
+
+    private List<String> parseProcessLogs(String description) {
+        List<String> logs = new ArrayList<>();
+        if (description == null || description.isEmpty()) {
+            return logs;
+        }
+        String[] parts = description.split("\\|\\|\\|");
+        for (int i = 1; i < parts.length; i++) {
+            logs.add(parts[i]);
+        }
+        return logs;
+    }
+
+    private double calculateDistanceToTeam(Alarm alarm) {
+        if (alarm.getAssignedTeamName() == null) {
+            return 0.0;
+        }
+
+        List<TeamPoint> teams = alarm.getAssignedDept() == AssignedDept.TRAFFIC_POLICE
+                ? TRAFFIC_POLICE_TEAMS : EMERGENCY_TEAMS;
+
+        for (TeamPoint team : teams) {
+            if (team.name.equals(alarm.getAssignedTeamName())) {
+                return haversineDistance(
+                        alarm.getLatitude(), alarm.getLongitude(),
+                        team.lat, team.lon
+                );
+            }
+        }
+        return 0.0;
+    }
+
     private VehicleMonitorVO buildVehicleMonitorVO(VehicleMonitor monitor) {
         return VehicleMonitorVO.builder()
                 .id(monitor.getId())
@@ -343,6 +491,19 @@ public class MonitorServiceImpl implements MonitorService {
     }
 
     private AlarmVO buildAlarmVO(Alarm alarm) {
+        List<String> processLogs = parseProcessLogs(alarm.getDescription());
+        double distanceToTeam = calculateDistanceToTeam(alarm);
+
+        LocalDateTime estimatedResolveTime = null;
+        if (alarm.getEstimatedArrivalTime() != null && alarm.getStatus() != AlarmStatus.RESOLVED) {
+            estimatedResolveTime = alarm.getEstimatedArrivalTime().plusMinutes(30);
+        }
+
+        String baseDescription = alarm.getDescription();
+        if (baseDescription != null && baseDescription.contains("|||")) {
+            baseDescription = baseDescription.substring(0, baseDescription.indexOf("|||"));
+        }
+
         return AlarmVO.builder()
                 .id(alarm.getId())
                 .alarmNo(alarm.getAlarmNo())
@@ -351,7 +512,7 @@ public class MonitorServiceImpl implements MonitorService {
                 .level(alarm.getLevel())
                 .longitude(alarm.getLongitude())
                 .latitude(alarm.getLatitude())
-                .description(alarm.getDescription())
+                .description(baseDescription)
                 .status(alarm.getStatus())
                 .assignedDept(alarm.getAssignedDept())
                 .assignedPersonId(alarm.getAssignedPersonId())
@@ -360,6 +521,12 @@ public class MonitorServiceImpl implements MonitorService {
                 .processResult(alarm.getProcessResult())
                 .upgradeCount(alarm.getUpgradeCount())
                 .createTime(alarm.getCreateTime())
+                .processProgress(alarm.getProcessProgress())
+                .processLogs(processLogs)
+                .estimatedResolveTime(estimatedResolveTime)
+                .distanceToTeam(distanceToTeam)
+                .assignedTeamName(alarm.getAssignedTeamName())
+                .estimatedArrivalTime(alarm.getEstimatedArrivalTime())
                 .build();
     }
 }

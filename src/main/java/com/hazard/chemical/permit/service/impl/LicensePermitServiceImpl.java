@@ -2,12 +2,17 @@ package com.hazard.chemical.permit.service.impl;
 
 import com.hazard.chemical.common.BusinessException;
 import com.hazard.chemical.entity.ApprovalRecord;
+import com.hazard.chemical.entity.Enterprise;
 import com.hazard.chemical.entity.LicensePermit;
+import com.hazard.chemical.permit.dto.ApprovalRecordVO;
+import com.hazard.chemical.permit.dto.DepartmentTodoVO;
 import com.hazard.chemical.permit.dto.LicenseApplyDTO;
 import com.hazard.chemical.permit.dto.LicenseApprovalDTO;
 import com.hazard.chemical.permit.dto.LicensePermitVO;
+import com.hazard.chemical.permit.dto.UrgeRecordVO;
 import com.hazard.chemical.permit.service.LicensePermitService;
 import com.hazard.chemical.repository.ApprovalRecordRepository;
+import com.hazard.chemical.repository.EnterpriseRepository;
 import com.hazard.chemical.repository.LicensePermitRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +29,7 @@ public class LicensePermitServiceImpl implements LicensePermitService {
 
     private final LicensePermitRepository licensePermitRepository;
     private final ApprovalRecordRepository approvalRecordRepository;
+    private final EnterpriseRepository enterpriseRepository;
 
     @Override
     @Transactional
@@ -95,13 +102,19 @@ public class LicensePermitServiceImpl implements LicensePermitService {
     }
 
     @Override
-    public List<LicensePermit> listByEnterprise(Long enterpriseId) {
-        return licensePermitRepository.findByEnterpriseId(enterpriseId);
+    public List<LicensePermitVO> listByEnterprise(Long enterpriseId) {
+        List<LicensePermit> permits = licensePermitRepository.findByEnterpriseId(enterpriseId);
+        return permits.stream()
+                .map(this::buildPermitVO)
+                .collect(Collectors.toList());
     }
 
     @Override
-    public List<LicensePermit> listByStatus(LicensePermit.PermitStatus status) {
-        return licensePermitRepository.findByStatus(status);
+    public List<LicensePermitVO> listByStatus(LicensePermit.PermitStatus status) {
+        List<LicensePermit> permits = licensePermitRepository.findByStatus(status);
+        return permits.stream()
+                .map(this::buildPermitVO)
+                .collect(Collectors.toList());
     }
 
     @Override
@@ -169,11 +182,88 @@ public class LicensePermitServiceImpl implements LicensePermitService {
         approvalRecordRepository.save(record);
     }
 
+    @Override
+    public List<ApprovalRecordVO> listTodoByDepartment(ApprovalRecord.Department department) {
+        List<ApprovalRecord.ApprovalStatus> statuses = Arrays.asList(
+                ApprovalRecord.ApprovalStatus.PENDING,
+                ApprovalRecord.ApprovalStatus.URGED
+        );
+        List<ApprovalRecord> records = approvalRecordRepository.findByDepartmentAndStatusIn(department, statuses);
+        return records.stream()
+                .sorted((r1, r2) -> r1.getCreateTime().compareTo(r2.getCreateTime()))
+                .map(this::buildApprovalRecordVO)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public DepartmentTodoVO getDepartmentTodoStats(ApprovalRecord.Department department) {
+        long pendingCount = approvalRecordRepository.countByDepartmentAndStatusIn(
+                department,
+                Arrays.asList(ApprovalRecord.ApprovalStatus.PENDING)
+        );
+        long urgedCount = approvalRecordRepository.countByDepartmentAndStatusIn(
+                department,
+                Arrays.asList(ApprovalRecord.ApprovalStatus.URGED)
+        );
+        LocalDateTime twoHoursAgo = LocalDateTime.now().minusHours(2);
+        long overdueCount = approvalRecordRepository.countByDepartmentAndStatusAndCreateTimeBefore(
+                department,
+                ApprovalRecord.ApprovalStatus.PENDING,
+                twoHoursAgo
+        );
+        overdueCount += approvalRecordRepository.countByDepartmentAndStatusAndCreateTimeBefore(
+                department,
+                ApprovalRecord.ApprovalStatus.URGED,
+                twoHoursAgo
+        );
+
+        return DepartmentTodoVO.builder()
+                .department(department)
+                .departmentName(getDepartmentName(department))
+                .pendingCount(pendingCount)
+                .urgedCount(urgedCount)
+                .overdueCount(overdueCount)
+                .build();
+    }
+
+    @Override
+    public List<UrgeRecordVO> listUrgedRecords(ApprovalRecord.Department department) {
+        List<ApprovalRecord> records = approvalRecordRepository.findByDepartmentAndStatusOrderByCreateTimeDesc(
+                department,
+                ApprovalRecord.ApprovalStatus.URGED
+        );
+        return records.stream()
+                .map(this::buildUrgeRecordVO)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public LicensePermitVO getPermitDetailByNo(String permitNo) {
+        LicensePermit permit = licensePermitRepository.findByPermitNo(permitNo);
+        if (permit == null) {
+            throw new BusinessException("许可证不存在");
+        }
+        return buildPermitVO(permit);
+    }
+
     private LicensePermitVO buildPermitVO(LicensePermit permit) {
         List<ApprovalRecord> approvalRecords = approvalRecordRepository.findByPermitId(permit.getId());
+        List<ApprovalRecordVO> approvalRecordVOs = approvalRecords.stream()
+                .map(this::buildApprovalRecordVO)
+                .collect(Collectors.toList());
+
+        String enterpriseName = null;
+        if (permit.getEnterpriseId() != null) {
+            Enterprise enterprise = enterpriseRepository.findById(permit.getEnterpriseId()).orElse(null);
+            if (enterprise != null) {
+                enterpriseName = enterprise.getName();
+            }
+        }
+
         return LicensePermitVO.builder()
                 .id(permit.getId())
                 .enterpriseId(permit.getEnterpriseId())
+                .enterpriseName(enterpriseName)
                 .applyNo(permit.getApplyNo())
                 .chemicalName(permit.getChemicalName())
                 .chemicalType(permit.getChemicalType())
@@ -190,7 +280,60 @@ public class LicensePermitServiceImpl implements LicensePermitService {
                 .expireDate(permit.getExpireDate())
                 .createTime(permit.getCreateTime())
                 .updateTime(permit.getUpdateTime())
-                .approvalRecords(approvalRecords)
+                .approvalRecords(approvalRecordVOs)
                 .build();
+    }
+
+    private ApprovalRecordVO buildApprovalRecordVO(ApprovalRecord record) {
+        return ApprovalRecordVO.builder()
+                .id(record.getId())
+                .permitId(record.getPermitId())
+                .department(record.getDepartment())
+                .departmentName(getDepartmentName(record.getDepartment()))
+                .approverId(record.getApproverId())
+                .approverName(record.getApproverName())
+                .opinion(record.getOpinion())
+                .status(record.getStatus())
+                .statusName(getStatusName(record.getStatus()))
+                .approveTime(record.getApproveTime())
+                .urgeCount(record.getUrgeCount())
+                .createTime(record.getCreateTime())
+                .build();
+    }
+
+    private UrgeRecordVO buildUrgeRecordVO(ApprovalRecord record) {
+        return UrgeRecordVO.builder()
+                .id(record.getId())
+                .permitId(record.getPermitId())
+                .department(record.getDepartment())
+                .departmentName(getDepartmentName(record.getDepartment()))
+                .urgeCount(record.getUrgeCount())
+                .lastUrgeTime(record.getCreateTime())
+                .status(record.getStatus())
+                .statusName(getStatusName(record.getStatus()))
+                .build();
+    }
+
+    private String getDepartmentName(ApprovalRecord.Department department) {
+        if (department == null) {
+            return null;
+        }
+        return switch (department) {
+            case SAFETY_SUPERVISOR -> "安全生产监督管理局";
+            case ENVIRONMENTAL -> "生态环境局";
+            case FIRE_FIGHTING -> "消防救援支队";
+        };
+    }
+
+    private String getStatusName(ApprovalRecord.ApprovalStatus status) {
+        if (status == null) {
+            return null;
+        }
+        return switch (status) {
+            case PENDING -> "待审批";
+            case APPROVED -> "已通过";
+            case REJECTED -> "已拒绝";
+            case URGED -> "已催办";
+        };
     }
 }

@@ -1,46 +1,34 @@
 package com.hazard.chemical.monitor.service;
 
 import com.hazard.chemical.entity.Alarm;
-import com.hazard.chemical.entity.Alarm.AlarmLevel;
-import com.hazard.chemical.repository.AlarmRepository;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.hazard.chemical.monitor.dto.AlarmProcessDTO;
+import com.hazard.chemical.monitor.dto.AlarmVO;
+import com.hazard.chemical.monitor.dto.VehicleMonitorDTO;
+import com.hazard.chemical.monitor.dto.VehicleMonitorVO;
 
-@Slf4j
-@Service
-@RequiredArgsConstructor
-public class MonitorService {
+import java.util.List;
 
-    private final AlarmRepository alarmRepository;
+public interface MonitorService {
 
-    @Transactional
-    public void upgradeAlarm(Long alarmId) {
-        alarmRepository.findById(alarmId).ifPresent(alarm -> {
-            if (alarm.getUpgradeCount() == null) {
-                alarm.setUpgradeCount(0);
-            }
-            if (alarm.getUpgradeCount() < 4) {
-                AlarmLevel currentLevel = alarm.getLevel();
-                AlarmLevel newLevel = upgradeLevel(currentLevel);
-                if (newLevel != currentLevel) {
-                    alarm.setLevel(newLevel);
-                }
-                alarm.setUpgradeCount(alarm.getUpgradeCount() + 1);
-                alarmRepository.save(alarm);
-                log.info("告警 {} 升级成功，当前级别: {}，升级次数: {}", alarmId, alarm.getLevel(), alarm.getUpgradeCount());
-            }
-        });
-    }
+    List<AlarmVO> reportData(VehicleMonitorDTO dto);
 
-    private AlarmLevel upgradeLevel(AlarmLevel current) {
-        return switch (current) {
-            case GREEN -> AlarmLevel.BLUE;
-            case BLUE -> AlarmLevel.YELLOW;
-            case YELLOW -> AlarmLevel.ORANGE;
-            case ORANGE -> AlarmLevel.RED;
-            case RED -> AlarmLevel.RED;
-        };
-    }
+    List<VehicleMonitorVO> getMonitorHistory(Long waybillId);
+
+    VehicleMonitorVO getLatestMonitor(Long waybillId);
+
+    List<AlarmVO> listAlarmsByStatus(Alarm.AlarmStatus status);
+
+    List<AlarmVO> listAlarmsByWaybill(Long waybillId);
+
+    AlarmVO processAlarm(AlarmProcessDTO dto);
+
+    AlarmVO upgradeAlarm(Long alarmId);
+
+    AlarmVO getAlarmById(Long id);
+
+    AlarmVO startProcessAlarm(Long alarmId, Long personId, String personName);
+
+    AlarmVO progressAlarm(Long alarmId, Integer progress, String log);
+
+    AlarmVO getAlarmProgress(Long alarmId);
 }

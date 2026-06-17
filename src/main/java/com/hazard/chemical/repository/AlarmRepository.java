@@ -20,6 +20,10 @@ public interface AlarmRepository extends JpaRepository<Alarm, Long> {
 
     List<Alarm> findByAssignedDeptAndStatus(AssignedDept dept, AlarmStatus status);
 
+    List<Alarm> findByAssignedDeptAndStatusIn(AssignedDept dept, List<AlarmStatus> statuses);
+
+    List<Alarm> findByAssignedDeptOrderByCreateTimeDesc(AssignedDept dept);
+
     Alarm findByAlarmNo(String alarmNo);
 
     Long countByStatus(AlarmStatus status);

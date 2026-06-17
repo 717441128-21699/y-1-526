@@ -45,6 +45,15 @@ public class Personnel {
     @Column(name = "license_expire_date")
     private LocalDateTime licenseExpireDate;
 
+    @Column(name = "hazardous_license_number")
+    private String hazardousLicenseNumber;
+
+    @Column(name = "hazardous_license_expire_date")
+    private LocalDateTime hazardousLicenseExpireDate;
+
+    @Column(name = "driver_license_type")
+    private String driverLicenseType;
+
     @CreatedDate
     @Column(name = "create_time", updatable = false)
     private LocalDateTime createTime;

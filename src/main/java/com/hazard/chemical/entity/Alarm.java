@@ -69,6 +69,15 @@ public class Alarm {
     @Column(name = "upgrade_count")
     private Integer upgradeCount;
 
+    @Column(name = "assigned_team_name")
+    private String assignedTeamName;
+
+    @Column(name = "estimated_arrival_time")
+    private LocalDateTime estimatedArrivalTime;
+
+    @Column(name = "process_progress")
+    private Integer processProgress;
+
     @CreatedDate
     @Column(name = "create_time", updatable = false)
     private LocalDateTime createTime;

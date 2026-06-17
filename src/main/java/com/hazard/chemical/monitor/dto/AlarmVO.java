@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -45,4 +46,16 @@ public class AlarmVO {
     private Integer upgradeCount;
 
     private LocalDateTime createTime;
+
+    private Integer processProgress;
+
+    private List<String> processLogs;
+
+    private LocalDateTime estimatedResolveTime;
+
+    private Double distanceToTeam;
+
+    private String assignedTeamName;
+
+    private LocalDateTime estimatedArrivalTime;
 }
